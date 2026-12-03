@@ -72,21 +72,37 @@ class ProductListView(generics.ListAPIView):
 	serializer_class = ProductSerializer
 
 	def get_queryset(self):
-		queryset = Product.objects.filter(status=True, is_active=True).select_related(
-			'category', 'brand'
+		queryset = Product.objects.filter(
+			status=True,
+			is_active=True
+		).select_related(
+			'category',
+			'brand'
+		).prefetch_related(
+			'images'
 		)
+
 		category_id = self.request.query_params.get('category')
 		brand_id = self.request.query_params.get('brand')
+
 		if category_id:
 			queryset = queryset.filter(category_id=category_id)
+
 		if brand_id:
 			queryset = queryset.filter(brand_id=brand_id)
+
 		return queryset
 
 
 class ProductDetailView(generics.RetrieveAPIView):
 	permission_classes = (permissions.AllowAny,)
 	serializer_class = ProductSerializer
-	queryset = Product.objects.filter(status=True, is_active=True).select_related(
-		'category', 'brand'
+	queryset = Product.objects.filter(
+		status=True,
+		is_active=True
+	).select_related(
+		'category',
+		'brand'
+	).prefetch_related(
+		'images'
 	)
