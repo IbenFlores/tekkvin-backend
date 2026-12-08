@@ -57,3 +57,37 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.email
+
+
+class LoginLog(models.Model):
+    CHANNEL_CHOICES = (
+        ('WEB_API', 'Tienda Web (API)'),
+        ('DJANGO_ADMIN', 'Panel Administrativo'),
+    )
+    STATUS_CHOICES = (
+        ('SUCCESS', 'Exitoso'),
+        ('FAILED', 'Fallido'),
+    )
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='login_logs',
+    )
+    email_attempted = models.EmailField(max_length=150)
+    role_name = models.CharField(max_length=50, default='Sin rol')
+    channel = models.CharField(max_length=20, choices=CHANNEL_CHOICES, default='WEB_API')
+    status = models.CharField(max_length=15, choices=STATUS_CHOICES, default='SUCCESS')
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.TextField(blank=True, default='')
+    failure_reason = models.CharField(max_length=255, blank=True, default='')
+    login_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'login_logs'
+        ordering = ['-login_at']
+
+    def __str__(self):
+        return f'{self.email_attempted} ({self.role_name}) - {self.status} - {self.login_at:%Y-%m-%d %H:%M}'
