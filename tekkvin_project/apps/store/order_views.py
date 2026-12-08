@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -14,14 +14,20 @@ from .api_common import (
     positive,
     valid_product,
 )
-from .models import Cart, Order, OrderItem, Product
+from .models import Cart, Coupon, Order, OrderItem, Product
+from .pricing import coupon_discount, validate_coupon
 
 
 def order_data(order):
-    items = (
+    items = list(
         order.orderitem_set
         .select_related("product")
         .order_by("pk")
+    )
+
+    products_total = sum(
+        (item.subtotal for item in items),
+        Decimal("0.00"),
     )
 
     return {
@@ -31,6 +37,9 @@ def order_data(order):
             "registrado" if order.status else "cancelado"
         ),
         "created": order.created.isoformat(),
+        "subtotal": str(products_total),
+        "coupon_code": order.coupon_code or None,
+        "coupon_discount": str(order.coupon_discount),
         "total": str(order.total_amount),
         "items": [
             {
@@ -38,6 +47,13 @@ def order_data(order):
                 "product_id": item.product_id,
                 "name": item.product.name,
                 "quantity": item.quantity,
+                # Pedidos antiguos no guardaron list_price.
+                "list_price": str(
+                    item.list_price
+                    if item.list_price is not None
+                    else item.unit_price
+                ),
+                "discount_percentage": str(item.discount_percentage),
                 "unit_price": str(item.unit_price),
                 "subtotal": str(item.subtotal),
             }
@@ -136,7 +152,7 @@ def create_order(request):
         )
     }
 
-    total = Decimal("0.00")
+    products_total = Decimal("0.00")
     lines = []
 
     for product_id, quantity in quantities.items():
@@ -149,23 +165,59 @@ def create_order(request):
 
         valid_product(product, quantity)
 
-        subtotal = product.sale_price * quantity
-        total += subtotal
+        # final_price ya trae el descuento del producto.
+        unit_price = product.final_price
+        subtotal = unit_price * quantity
+        products_total += subtotal
 
-        if total > Decimal("9999999999.99"):
+        if products_total > Decimal("9999999999.99"):
             raise InvalidRequest(
                 "El total supera el límite permitido."
             )
 
-        lines.append((product, quantity, subtotal))
+        lines.append((product, quantity, unit_price, subtotal))
+
+    # El total se vuelve a calcular aquí, en el servidor: no se confía
+    # en ningún monto que venga del navegador.
+    coupon = None
+    discount = Decimal("0.00")
+
+    if cart.coupon_id:
+        coupon = (
+            Coupon.objects
+            .select_for_update()
+            .get(pk=cart.coupon_id)
+        )
+
+        try:
+            validate_coupon(coupon, products_total)
+        except InvalidRequest as exc:
+            raise InvalidRequest(
+                f"No se pudo aplicar el cupón: {exc}"
+            )
+
+        discount = coupon_discount(coupon, products_total)
+
+        redeemed = Coupon.objects.filter(pk=coupon.pk).filter(
+            Q(max_uses__isnull=True)
+            | Q(times_used__lt=F("max_uses"))
+        ).update(times_used=F("times_used") + 1)
+
+        if not redeemed:
+            raise InvalidRequest(
+                "El cupón alcanzó su límite de usos."
+            )
 
     order = Order.objects.create(
         customer=cart.customer,
-        total_amount=total,
+        total_amount=products_total - discount,
+        coupon=coupon,
+        coupon_code=coupon.code if coupon else "",
+        coupon_discount=discount,
         created_id=0,
     )
 
-    for product, quantity, subtotal in lines:
+    for product, quantity, unit_price, subtotal in lines:
         updated = Product.objects.filter(
             pk=product.pk,
             current_stock__gte=quantity,
@@ -182,8 +234,14 @@ def create_order(request):
             order=order,
             product=product,
             quantity=quantity,
-            unit_price=product.sale_price,
+            unit_price=unit_price,
             subtotal=subtotal,
+            list_price=product.sale_price,
+            discount_percentage=(
+                product.discount_percentage
+                if product.has_discount
+                else Decimal("0.00")
+            ),
         )
 
     cart.status = False
@@ -251,6 +309,12 @@ def cancel_order(request, order_id):
         ).update(
             current_stock=F("current_stock") + item.quantity
         )
+
+    if order.coupon_id:
+        Coupon.objects.filter(
+            pk=order.coupon_id,
+            times_used__gt=0,
+        ).update(times_used=F("times_used") - 1)
 
     order.refresh_from_db()
 

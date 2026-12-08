@@ -7,6 +7,7 @@ from .models.Product import Product
 from .models.Supplier import Supplier
 from .models.Customer import Customer
 from .models.Cart import Cart
+from .models.Coupon import Coupon
 from .models.CartItem import CartItem
 from .models.ProductSupplier import ProductSupplier
 from .models.Order import Order
@@ -132,12 +133,16 @@ class ProductAdmin(AuditAdmin):
         "sku",
         "name",
         "sale_price",
+        "discount_percentage",
         "current_stock",
         "minimum_stock",
         "category",
         "brand",
         "status",
     )
+
+    # Permite cambiar el descuento directamente desde la lista de productos.
+    list_editable = ("discount_percentage",)
 
     search_fields = ("sku", "name")
 
@@ -153,6 +158,30 @@ class ProductAdmin(AuditAdmin):
     )
 
     inlines = [ProductImageInline]
+
+
+# =====================================================
+# CUPONES DE DESCUENTO
+# =====================================================
+
+@admin.register(Coupon)
+class CouponAdmin(AuditAdmin):
+    list_display = (
+        "id",
+        "code",
+        "discount_type",
+        "value",
+        "min_purchase",
+        "times_used",
+        "max_uses",
+        "valid_from",
+        "valid_until",
+        "status",
+    )
+
+    search_fields = ("code", "description")
+    list_filter = ("status", "discount_type")
+    readonly_fields = ("times_used",)
 
 
 # =====================================================
@@ -291,6 +320,8 @@ class OrderAdmin(AuditAdmin):
     list_display = (
         "id",
         "customer",
+        "coupon_code",
+        "coupon_discount",
         "total_amount",
         "status",
         "created",

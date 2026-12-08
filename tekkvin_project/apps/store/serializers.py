@@ -262,6 +262,10 @@ class ProductSerializer(serializers.ModelSerializer):
     # su utilización en las tarjetas del catálogo.
     main_image = serializers.SerializerMethodField()
 
+    # Precio con descuento ya calculado por el backend.
+    final_price = serializers.SerializerMethodField()
+    has_discount = serializers.SerializerMethodField()
+
     class Meta:
         model = Product
         fields = (
@@ -270,6 +274,9 @@ class ProductSerializer(serializers.ModelSerializer):
             'name',
             'technical_specifications',
             'sale_price',
+            'discount_percentage',
+            'final_price',
+            'has_discount',
             'current_stock',
             'minimum_stock',
             'is_active',
@@ -279,6 +286,13 @@ class ProductSerializer(serializers.ModelSerializer):
             'main_image',
         )
         read_only_fields = fields
+
+    def get_final_price(self, obj):
+        price = obj.final_price
+        return str(price) if price is not None else None
+
+    def get_has_discount(self, obj):
+        return obj.has_discount
 
     def get_main_image(self, obj):
         images = list(obj.images.all())

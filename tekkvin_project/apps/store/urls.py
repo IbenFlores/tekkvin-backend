@@ -25,6 +25,11 @@ urlpatterns = [
         cart_views.cart_item_detail,
         name="cart-item-detail",
     ),
+    path(
+        "carritos/<int:cart_id>/cupon/",
+        cart_views.cart_coupon,
+        name="cart-coupon",
+    ),
     
         # Gestión de pedidos
     path(
