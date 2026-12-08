@@ -9,3 +9,4 @@ from .ProductSupplier import ProductSupplier
 from .Order import Order
 from .OrderItem import OrderItem
 from .Sale import Sale
+from .ProductImage import ProductImage
