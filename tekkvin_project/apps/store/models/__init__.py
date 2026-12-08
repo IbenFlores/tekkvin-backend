@@ -2,6 +2,7 @@ from .Category import Category
 from .Brand import Brand
 from .Product import Product
 from .Supplier import Supplier
+from .Coupon import Coupon
 from .Customer import Customer
 from .Cart import Cart
 from .CartItem import CartItem

@@ -13,11 +13,17 @@ from .api_common import (
     valid_product,
 )
 from .models import Cart, CartItem, Customer, Product
+from .pricing import (
+    coupon_discount,
+    find_coupon,
+    validate_coupon,
+)
 
 
 def cart_data(cart):
     items = []
-    total = Decimal("0.00")
+    list_total = Decimal("0.00")      # suma a precio original
+    products_total = Decimal("0.00")  # suma con descuento de producto
 
     queryset = (
         cart.cartitem_set
@@ -27,40 +33,76 @@ def cart_data(cart):
     )
 
     for item in queryset:
-        price = (
-            item.product.sale_price
-            if item.product
-            else None
-        )
+        product = item.product
+        list_price = product.sale_price if product else None
+        unit_price = product.final_price if product else None
 
         subtotal = (
-            price * item.quantity
-            if price is not None and item.quantity
+            unit_price * item.quantity
+            if unit_price is not None and item.quantity
             else None
         )
 
         if subtotal is not None:
-            total += subtotal
+            products_total += subtotal
+            list_total += list_price * item.quantity
 
         items.append({
             "id": item.pk,
             "product_id": item.product_id,
-            "name": item.product.name if item.product else None,
+            "name": product.name if product else None,
             "quantity": item.quantity,
+            "list_price": (
+                str(list_price) if list_price is not None else None
+            ),
+            "discount_percentage": (
+                str(product.discount_percentage)
+                if product and product.has_discount
+                else "0.00"
+            ),
+            # unit_price ya incluye el descuento del producto.
             "unit_price": (
-                str(price) if price is not None else None
+                str(unit_price) if unit_price is not None else None
             ),
             "subtotal": (
                 str(subtotal) if subtotal is not None else None
             ),
         })
 
+    coupon_info = None
+    coupon_amount = Decimal("0.00")
+    coupon_warning = None
+
+    if cart.coupon_id:
+        coupon = cart.coupon
+
+        coupon_info = {
+            "code": coupon.code,
+            "description": coupon.description,
+            "discount_type": coupon.discount_type,
+            "value": str(coupon.value),
+        }
+
+        try:
+            validate_coupon(coupon, products_total)
+            coupon_amount = coupon_discount(coupon, products_total)
+        except InvalidRequest as exc:
+            # El cupón dejó de ser válido (venció, se quitaron productos...).
+            coupon_warning = str(exc)
+
     return {
         "id": cart.pk,
         "customer_id": cart.customer_id,
         "active": cart.status,
         "items": items,
-        "total": str(total),
+        "list_total": str(list_total),
+        "products_discount": str(list_total - products_total),
+        "subtotal": str(products_total),
+        "coupon": coupon_info,
+        "coupon_discount": str(coupon_amount),
+        "coupon_warning": coupon_warning,
+        # total = lo que realmente se va a pagar.
+        "total": str(products_total - coupon_amount),
     }
 
 
@@ -171,5 +213,46 @@ def cart_item_detail(request, cart_id, item_id):
         item.quantity = quantity
         item.modified_id = 0
         item.save()
+
+    return JsonResponse(cart_data(cart))
+
+
+@endpoint(["POST", "DELETE"])
+@transaction.atomic
+def cart_coupon(request, cart_id):
+    cart = get_object_or_404(
+        Cart.objects.select_for_update(),
+        pk=cart_id,
+    )
+    active_cart(cart)
+
+    if request.method == "DELETE":
+        cart.coupon = None
+    else:
+        coupon = find_coupon(body(request).get("code"))
+
+        subtotal = sum(
+            (
+                item.product.final_price * item.quantity
+                for item in cart.cartitem_set
+                .filter(status=True)
+                .select_related("product")
+                if item.product
+                and item.product.final_price is not None
+                and item.quantity
+            ),
+            Decimal("0.00"),
+        )
+
+        if subtotal <= 0:
+            raise InvalidRequest(
+                "Agrega productos al carrito antes de usar un cupón."
+            )
+
+        validate_coupon(coupon, subtotal)
+        cart.coupon = coupon
+
+    cart.modified_id = 0
+    cart.save()
 
     return JsonResponse(cart_data(cart))

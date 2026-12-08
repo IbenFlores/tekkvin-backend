@@ -11,6 +11,9 @@ class OrderItem(models.Model):
     quantity = models.IntegerField(validators=[MinValueValidator(1)])
     unit_price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)],)
     subtotal = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)],)
+    # Precio original y % de descuento vigentes al comprar (unit_price ya trae el descuento).
+    list_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)],)
+    discount_percentage = models.DecimalField(max_digits=5, decimal_places=2, default=0, validators=[MinValueValidator(0)],)
     created = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     modified = models.DateTimeField(auto_now=True, null=True, blank=True)
     created_id = models.IntegerField(null=True, blank=True)
