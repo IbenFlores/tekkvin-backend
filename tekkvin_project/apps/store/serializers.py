@@ -2,6 +2,7 @@ from django.contrib.auth import authenticate, get_user_model, password_validatio
 from django.db import transaction
 from rest_framework import serializers
 
+from apps.users.captcha import verify_recaptcha_token
 from apps.users.models import Role
 from .models import Brand, Category, Customer, Product
 
@@ -13,6 +14,11 @@ class RegisterSerializer(serializers.Serializer):
     last_name = serializers.CharField(max_length=150)
     email = serializers.EmailField(max_length=150)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
+    captcha_token = serializers.CharField(write_only=True)
+
+    def validate_captcha_token(self, value):
+        verify_recaptcha_token(value)
+        return value
 
     def validate_email(self, value):
         value = value.strip().lower()
@@ -28,6 +34,7 @@ class RegisterSerializer(serializers.Serializer):
 
     @transaction.atomic
     def create(self, validated_data):
+        validated_data.pop('captcha_token', None)
         password = validated_data.pop('password')
         cliente_role, _ = Role.objects.get_or_create(
             name='Cliente',
@@ -53,6 +60,11 @@ class RegisterSerializer(serializers.Serializer):
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField(max_length=150)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
+    captcha_token = serializers.CharField(write_only=True)
+
+    def validate_captcha_token(self, value):
+        verify_recaptcha_token(value)
+        return value
 
     def validate(self, attrs):
         email = attrs['email'].strip().lower()

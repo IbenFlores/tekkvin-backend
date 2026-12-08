@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
-from .models import Role, User
+from .models import LoginLog, Role, User
 
 
 class RoleAdmin(admin.ModelAdmin):
@@ -43,5 +43,26 @@ class UserAdmin(BaseUserAdmin):
         super().save_model(request, obj, form, change)
 
 
+class LoginLogAdmin(admin.ModelAdmin):
+    list_display = ('id', 'email_attempted', 'role_name', 'channel', 'status', 'ip_address', 'login_at')
+    list_filter = ('role_name', 'channel', 'status', 'login_at')
+    search_fields = ('email_attempted', 'ip_address', 'user__first_name', 'user__last_name')
+    readonly_fields = (
+        'user',
+        'email_attempted',
+        'role_name',
+        'channel',
+        'status',
+        'ip_address',
+        'user_agent',
+        'failure_reason',
+        'login_at',
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+
 admin.site.register(Role, RoleAdmin)
 admin.site.register(User, UserAdmin)
+admin.site.register(LoginLog, LoginLogAdmin)
