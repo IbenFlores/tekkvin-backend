@@ -7,11 +7,34 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = 'django-insecure-&0hyy*0ybwebe9msv!49#aiau0cj0ecf5o83-t4g)sfcv&r)54'
+SECRET_KEY = os.getenv(
+    'SECRET_KEY',
+    'django-insecure-&0hyy*0ybwebe9msv!49#aiau0cj0ecf5o83-t4g)sfcv&r)54',
+)
 
-DEBUG = True
+DEBUG = os.getenv('DEBUG', 'False').lower() in ('true', '1', 'yes')
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1,.vercel.app').split(',')
+    if host.strip()
+]
+
+FRONTEND_URL = os.getenv('FRONTEND_URL', '').rstrip('/')
+
+CORS_ALLOWED_ORIGINS = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+]
+
+if FRONTEND_URL:
+    CORS_ALLOWED_ORIGINS.append(FRONTEND_URL)
+    CSRF_TRUSTED_ORIGINS.append(FRONTEND_URL)
 
 INSTALLED_APPS = [
     'corsheaders',
@@ -36,16 +59,6 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-]
-
-CORS_ALLOWED_ORIGINS = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-]
-
-CSRF_TRUSTED_ORIGINS = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
 ]
 
 REST_FRAMEWORK = {
@@ -77,10 +90,12 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
         'HOST': os.getenv('SUPABASE_DATABASE_HOST'),
-        'PORT': os.getenv('SUPABASE_DATABASE_PORT'),
-        'NAME': os.getenv('SUPABASE_DATABASE_NAME'),
+        'PORT': os.getenv('SUPABASE_DATABASE_PORT', '6543'),
+        'NAME': os.getenv('SUPABASE_DATABASE_NAME', 'postgres'),
         'USER': os.getenv('SUPABASE_DATABASE_USER'),
         'PASSWORD': os.getenv('SUPABASE_DATABASE_PASSWORD'),
+        'CONN_MAX_AGE': 0,
+        'DISABLE_SERVER_SIDE_CURSORS': True,
         'OPTIONS': {'sslmode': 'require'},
     }
 }
@@ -109,6 +124,7 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 AUTH_USER_MODEL = 'users.User'
 
@@ -118,8 +134,5 @@ if 'test' in sys.argv:
         'NAME': ':memory:',
     }
 
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_STORAGE_BUCKET = os.getenv(
-    "SUPABASE_STORAGE_BUCKET",
-    "products"
-)
+SUPABASE_URL = os.getenv('SUPABASE_URL')
+SUPABASE_STORAGE_BUCKET = os.getenv('SUPABASE_STORAGE_BUCKET', 'products')
