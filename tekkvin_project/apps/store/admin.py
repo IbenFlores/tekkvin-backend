@@ -320,6 +320,7 @@ class OrderAdmin(AuditAdmin):
     list_display = (
         "id",
         "customer",
+        "delivery_method",
         "coupon_code",
         "coupon_discount",
         "total_amount",
@@ -331,9 +332,10 @@ class OrderAdmin(AuditAdmin):
         "customer__first_name",
         "customer__last_name",
         "customer__email",
+        "delivery_address",
     )
 
-    list_filter = ("status",)
+    list_filter = ("status", "delivery_method")
 
     list_select_related = ("customer",)
 

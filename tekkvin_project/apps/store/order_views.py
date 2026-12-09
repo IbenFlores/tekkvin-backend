@@ -17,6 +17,8 @@ from .api_common import (
 from .models import Cart, Coupon, Order, OrderItem, Product
 from .pricing import coupon_discount, validate_coupon
 
+VALID_DELIVERY_METHODS = {Order.DELIVERY_HOME, Order.DELIVERY_PICKUP}
+
 
 def order_data(order):
     items = list(
@@ -36,6 +38,9 @@ def order_data(order):
         "status": (
             "registrado" if order.status else "cancelado"
         ),
+        "delivery_method": order.delivery_method,
+        "delivery_method_display": order.get_delivery_method_display(),
+        "delivery_address": order.delivery_address or None,
         "created": order.created.isoformat(),
         "subtotal": str(products_total),
         "coupon_code": order.coupon_code or None,
@@ -47,7 +52,6 @@ def order_data(order):
                 "product_id": item.product_id,
                 "name": item.product.name,
                 "quantity": item.quantity,
-                # Pedidos antiguos no guardaron list_price.
                 "list_price": str(
                     item.list_price
                     if item.list_price is not None
@@ -105,10 +109,34 @@ def orders(request):
 
 @transaction.atomic
 def create_order(request):
+    payload = body(request)
     cart_id = positive(
-        body(request).get("cart_id"),
+        payload.get("cart_id"),
         "cart_id",
     )
+
+    raw_delivery = payload.get("delivery_method")
+    if raw_delivery is None or raw_delivery == "":
+        delivery_method = Order.DELIVERY_HOME
+    elif isinstance(raw_delivery, str) and raw_delivery.strip() in VALID_DELIVERY_METHODS:
+        delivery_method = raw_delivery.strip()
+    else:
+        raise InvalidRequest(
+            "Modalidad de entrega inválida."
+        )
+
+    raw_address = payload.get("delivery_address")
+    if raw_address is None:
+        delivery_address = ""
+    elif isinstance(raw_address, str):
+        delivery_address = raw_address.strip()[:255]
+    else:
+        raise InvalidRequest(
+            "La dirección de entrega debe ser texto."
+        )
+
+    if delivery_method == Order.DELIVERY_PICKUP:
+        delivery_address = ""
 
     cart = get_object_or_404(
         Cart.objects.select_for_update(),
@@ -165,7 +193,6 @@ def create_order(request):
 
         valid_product(product, quantity)
 
-        # final_price ya trae el descuento del producto.
         unit_price = product.final_price
         subtotal = unit_price * quantity
         products_total += subtotal
@@ -177,8 +204,6 @@ def create_order(request):
 
         lines.append((product, quantity, unit_price, subtotal))
 
-    # El total se vuelve a calcular aquí, en el servidor: no se confía
-    # en ningún monto que venga del navegador.
     coupon = None
     discount = Decimal("0.00")
 
@@ -214,6 +239,8 @@ def create_order(request):
         coupon=coupon,
         coupon_code=coupon.code if coupon else "",
         coupon_discount=discount,
+        delivery_method=delivery_method,
+        delivery_address=delivery_address,
         created_id=0,
     )
 
@@ -281,7 +308,6 @@ def cancel_order(request, order_id):
         order.orderitem_set.order_by("product_id")
     )
 
-    # Bloquear productos en motores compatibles.
     list(
         Product.objects
         .select_for_update()
