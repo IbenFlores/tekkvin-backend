@@ -19,6 +19,8 @@
 | **Repositorio** | [IbenFlores/tekkvin-backend](https://github.com/IbenFlores/tekkvin-backend) |
 | **Rama principal** | `master` |
 | **Stack** | Python · Django 6.1 · Django REST Framework · Supabase |
+| **Despliegue (Vercel)** | [https://tekkvin-backend.vercel.app](https://tekkvin-backend.vercel.app) |
+| **Panel Admin** | [https://tekkvin-backend.vercel.app/admin/](https://tekkvin-backend.vercel.app/admin/) |
 
 ### Participantes
 
